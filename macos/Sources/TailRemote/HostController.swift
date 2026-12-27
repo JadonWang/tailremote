@@ -31,6 +31,9 @@ final class HostController {
     var displayError: String?
     var directConfig: DirectNetworkConfig = SettingsStore.loadDirectNetwork()
     private var directListening = false
+    var internetConfig: InternetConfig = SettingsStore.loadInternet()
+    var internetTask: Task<Void, Error>?
+    var onInternetConfigChanged: ((InternetConfig) async throws -> Void)?
     var directError: String?
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?
     private var directUpdating = false
@@ -266,6 +269,11 @@ final class HostController {
                     updateDirect(enabled: parsed.enabled, port: parsed.port, rotateToken: parsed.rotateToken) { cont.resume(with: $0) }
                 }
                 response = directStatusPayload(includeToken: true)
+            case ("POST", "/api/wan"):
+                response = try await handleInternetPost(req)
+            case ("GET", "/api/ice"):
+                guard req.internet else { throw PlatformError("Unknown endpoint.", status: 404) }
+                response = ["iceServers": await InternetMode.iceServers(internetConfig)]
             case ("POST", "/api/offer"):
                 AppUpdater.shared.checkIfStale()
                 response = try await handleOffer(req)

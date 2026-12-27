@@ -110,6 +110,25 @@ void tailrtc_set_prefer_h265_main10(tailrtc_t *rtc, int enabled);
  */
 void tailrtc_set_tailscale_only(tailrtc_t *rtc, int enabled);
 
+typedef enum {
+    TAILRTC_NAT_UNKNOWN = 0,  /* no STUN server answered */
+    TAILRTC_NAT_SINGLE  = 1,  /* one answer: cannot tell */
+    TAILRTC_NAT_CONE    = 2,  /* same public port for every server: hole punching works */
+    TAILRTC_NAT_SYMMETRIC = 3 /* a new public port per destination: usually needs TURN */
+} tailrtc_nat_t;
+
+/*
+ * Learns the public IPv4 address of this session's UDP socket from STUN servers
+ * (numeric IPv4 address and port each), so that the answer can offer it to a viewer
+ * on another network. Call before tailrtc_handle_offer(); blocks for at most
+ * timeout_ms. Not available on Windows.
+ */
+tailrtc_nat_t tailrtc_gather_reflexive(tailrtc_t *rtc,
+                                       const char *const *server_ips,
+                                       const uint16_t *server_ports,
+                                       size_t server_count,
+                                       int timeout_ms);
+
 /*
  * Updates BWE bitrate bounds (thread-safe). Pass 0 for min_bps to keep default (300 kbps).
  */

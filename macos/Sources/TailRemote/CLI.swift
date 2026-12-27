@@ -52,6 +52,8 @@ enum TailRemoteCLI {
             code = runDisplay(args: rest)
         case "direct":
             code = runDirect(args: rest)
+        case "wan":
+            code = runInternet(args: rest)
         case "wake":
             code = runWake(args: rest)
         default:
@@ -79,6 +81,8 @@ enum TailRemoteCLI {
           tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener
           tailremote direct off              Disable Direct Network listener
           tailremote direct rotate-token     Generate a new Direct Network access token
+          tailremote wan [on|off|reset]      Internet mode: control this Mac from any network with a link
+          tailremote wan turn                Set up a relay for networks where direct connections fail
           tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
           tailremote --help                  Show this help message
 
@@ -346,6 +350,58 @@ enum TailRemoteCLI {
             outKV("Direct:   ", state + " (port " + String(port) + ")")
             let urls = strsVal(obj, "urls")
             if enabled, !urls.isEmpty { printSectionC("URLs:", urls) }
+            return 0
+        }
+    }
+
+    @inline(never)
+    private static func runInternet(args: [String]) -> Int32 {
+        var body: [String: Any] = [:]
+        switch args.first {
+        case nil: break
+        case "on": body = ["enabled": true]
+        case "off": body = ["enabled": false]
+        case "reset": body = ["rotate": true]
+        case "turn":
+            puts("Relay: enter \"cloudflare\", a turn:host:port address, or nothing for none.")
+            let url = readLine()?.trimmingCharacters(in: .whitespaces) ?? ""
+            body = ["turnUrl": url, "turnUser": "", "turnSecret": ""]
+            if !url.isEmpty {
+                puts(url == "cloudflare" ? "Turn Token ID:" : "User name:")
+                body["turnUser"] = readLine()?.trimmingCharacters(in: .whitespaces) ?? ""
+                body["turnSecret"] = String(cString: getpass(url == "cloudflare" ? "API token: " : "Password: "))
+            }
+        default:
+            return failC("Usage: tailremote wan [on|off|reset|turn]")
+        }
+        let result = localRequest(method: "POST", path: "/api/wan",
+                                  body: try? JSONSerialization.data(withJSONObject: body), timeout: 60)
+        switch result {
+        case .notRunning:
+            return fail(notRunningMsg)
+        case .transportError(let message):
+            return fail(message)
+        case .response(let code, let data):
+            guard code == 200, let obj = parseJSON(data) else {
+                return fail(extractError(data) ?? "Could not change internet mode.")
+            }
+            let enabled = boolVal(obj, "enabled")
+            puts(enabled ? "Internet mode: on" : "Internet mode: off")
+            if enabled {
+                let url = str(obj, "url") ?? ""
+                out(url.isEmpty ? "No address yet: Tailscale is not connected." : url)
+                switch str(obj, "nat") {
+                case "cone": puts("Router:  direct connections should work")
+                case "symmetric": puts("Router:  strict NAT; direct connections often fail")
+                case "single": puts("Router:  public address found; type unknown")
+                default: puts("Router:  no STUN server answered (UDP may be blocked)")
+                }
+            }
+            outKV("Relay:   ", str(obj, "turn") ?? "none")
+            if let error = str(obj, "funnelError") {
+                if let consent = str(obj, "consentUrl") { out(consent) }
+                return fail(error)
+            }
             return 0
         }
     }

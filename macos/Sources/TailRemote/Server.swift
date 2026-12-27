@@ -13,6 +13,7 @@ struct HostRequest: Sendable {
     let clientIP: String?
     let hostHeader: String?
     let query: [String: String]
+    var internet = false
 
     init(
         method: String,
@@ -95,6 +96,10 @@ actor HostHTTPServer {
     private var directBoundPort: UInt16 = 0
     private var directGeneration: UInt64 = 0
     var authFailures: [String: [Date]] = [:]
+    private var internetListener: TailHTTPServer?
+    private var internetTask: Task<Void, Never>?
+    private(set) var internetToken = ""
+    private(set) var internetOrigin: String?
 
     private let webRoot: URL
     private let handler: Handler
@@ -204,6 +209,7 @@ actor HostHTTPServer {
         remoteOrigin = nil
         remoteAvailable = false
         await stopDirect()
+        await stopInternet()
         await listener.stop()
         if persistedLocalKey, let localKeyURL {
             LocalKeyStore.remove(at: localKeyURL, matching: localKey)
@@ -297,6 +303,48 @@ actor HostHTTPServer {
             await oldServer.stop()
         }
         oldTask?.cancel()
+    }
+
+    // MARK: - Internet mode (see InternetMode.swift)
+
+    func setInternetOrigin(_ origin: String?) { internetOrigin = origin }
+
+    func configureInternet(_ config: InternetConfig, port: UInt16 = InternetMode.localPort) async throws {
+        guard config.enabled, !stopped else {
+            await stopInternet()
+            return
+        }
+        internetToken = config.token
+        if let internetListener, await internetListener.listeningPort != nil { return }
+        let server = TailHTTPServer(host: "127.0.0.1", port: port, reuse: true, pacer: pacer)
+        let task = Task {
+            do { try await server.run { request in await self.httpResponseInternet(to: request) } }
+            catch is CancellationError { }
+            catch { NSLog("TailRemote Internet HTTP: %@", error.localizedDescription) }
+        }
+        do {
+            try await server.waitUntilListening()
+        } catch {
+            internetToken = ""
+            await server.stop()
+            task.cancel()
+            throw error
+        }
+        internetListener = server
+        internetTask = task
+    }
+
+    var internetListeningPort: UInt16? {
+        get async { await internetListener?.listeningPort }
+    }
+
+    private func stopInternet() async {
+        internetToken = ""
+        let (server, task) = (internetListener, internetTask)
+        internetListener = nil
+        internetTask = nil
+        await server?.stop()
+        task?.cancel()
     }
 
     private func stopDirect() async {
@@ -488,7 +536,7 @@ actor HostHTTPServer {
         return inlined.data(using: .utf8)!
     }
 
-    func response(to request: HTTPRequest, local: Bool, direct: Bool, origin: String, clientIP: String?, hostHeader: String?, inlineStatus: Bool = true) async -> HostResponse {
+    func response(to request: HTTPRequest, local: Bool, direct: Bool, internet: Bool = false, origin: String, clientIP: String?, hostHeader: String?, inlineStatus: Bool = true) async -> HostResponse {
         if request.path == "/api/files/upload" && request.method == "POST" {
             guard originMatches(request.headers["origin"], expected: origin) else {
                 return .error("Open this action from TailRemote.", status: 403)
@@ -504,9 +552,9 @@ actor HostHTTPServer {
             }
             // JSON can encode each clipboard byte as a six-byte Unicode escape.
             let maxBytes = request.path == "/api/clipboard" ? (12 * 1024 * 1024 + 4096) : (512 * 1024)
-            let token = direct ? directConfig.token : nil
+            let token = internet ? internetToken : direct ? directConfig.token : nil
             do {
-                let input = HostRequest(
+                var input = HostRequest(
                     method: request.method,
                     path: request.path,
                     body: try await request.readBodyData(maxBytes: maxBytes),
@@ -517,6 +565,7 @@ actor HostHTTPServer {
                     hostHeader: hostHeader,
                     query: request.query
                 )
+                input.internet = internet
                 return try await handler(input)
             } catch HTTPBodyError.payloadTooLarge {
                 return .error("Request body too large.", status: 413)
@@ -533,17 +582,19 @@ actor HostHTTPServer {
         }
         let url = webRoot.appendingPathComponent(resource.file)
         if let body = try? await HTTPFileIO.run({ try Data(contentsOf: url) }) {
+            var statusRequest = HostRequest(
+                method: "GET",
+                path: "/api/status",
+                body: Data(),
+                local: local,
+                direct: direct,
+                directToken: internet ? internetToken : direct ? directConfig.token : nil,
+                clientIP: clientIP,
+                hostHeader: hostHeader
+            )
+            statusRequest.internet = internet
             if resource.file == "index.html", request.method == "GET", inlineStatus,
-               let statusResp = try? await handler(HostRequest(
-                   method: "GET",
-                   path: "/api/status",
-                   body: Data(),
-                   local: local,
-                   direct: direct,
-                   directToken: direct ? directConfig.token : nil,
-                   clientIP: clientIP,
-                   hostHeader: hostHeader
-               )),
+               let statusResp = try? await handler(statusRequest),
                statusResp.status == 200,
                let inlined = Self.inlineStatusHTML(body, statusJSON: statusResp.body) {
                 return HostResponse(status: 200, type: resource.mime, body: inlined, extraHeaders: ["Cache-Control": "no-store"])

@@ -21,6 +21,27 @@ const ALLOWED_CURSOR_SHAPES = new Set([
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
 ]);
 
+// The host takes one offer, so it has to wait until the browser knows its public address.
+function publicCandidates(pc, iceServers) {
+  const wantsRelay = iceServers.some(({ urls }) => [urls].flat().some((url) => /^turns?:/.test(url)));
+  return new Promise((resolve) => {
+    let timer = setTimeout(resolve, wantsRelay ? 4000 : 2500);
+    const check = () => {
+      const sdp = pc.localDescription?.sdp || '';
+      if (pc.iceGatheringState === 'complete') {
+        clearTimeout(timer);
+        resolve();
+      } else if (sdp.includes(' typ srflx') && (!wantsRelay || sdp.includes(' typ relay'))) {
+        clearTimeout(timer);
+        timer = setTimeout(resolve, 150); // others usually follow at once
+      }
+    };
+    pc.addEventListener('icecandidate', check);
+    pc.addEventListener('icegatheringstatechange', check);
+    check();
+  });
+}
+
 export function initSession({
   touchViewer,
   getHost,
@@ -282,7 +303,13 @@ export function initSession({
       const preferences = videoPreferences();
       if (!preferences) return;
       const { effectiveCodec, preferHdr } = preferences;
-      const pc = new RTCPeerConnection({ iceServers: [] });
+      // Internet mode needs STUN, and possibly TURN, to find a way through the routers.
+      let iceServers = [];
+      if (host.wan) {
+        iceServers = (await api('/api/ice')).iceServers || [];
+        if (generation !== version) return;
+      }
+      const pc = new RTCPeerConnection({ iceServers });
       const channel = pc.createDataChannel('input');
       channel.binaryType = 'arraybuffer';
       let inputFailed = false;
@@ -581,7 +608,8 @@ export function initSession({
       }
       if (prefs.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
       const offerMeta = await setViewerOffer(pc, streamGeometry, offerFps, effectiveCodec, preferHdr, requestFps);
-      // The browser connects to the private UDP candidate in the host answer.
+      if (iceServers.length) await publicCandidates(pc, iceServers);
+      // On a private network the browser connects to the UDP candidate in the host answer.
       if (generation !== version) return;
       session.preferHdr = Boolean(offerMeta.hdr);
       if (preferHdr && !session.preferHdr) {

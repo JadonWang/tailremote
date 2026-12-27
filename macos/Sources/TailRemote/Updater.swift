@@ -131,6 +131,11 @@ final class AppUpdater {
         showAlerts: Bool = true,
         completion: (@MainActor (String?) -> Void)? = nil
     ) {
+        // A build of our own must not be replaced by the official release.
+        if Bundle.main.object(forInfoDictionaryKey: "TRUpdatesDisabled") as? Bool == true {
+            completion?(nil)
+            return
+        }
         if manifestCheckInFlight {
             pendingManualAlert = pendingManualAlert || (manual && showAlerts)
             if let completion { checkWaiters.append(completion) }

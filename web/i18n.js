@@ -1,4 +1,4 @@
-export const I18N_VERSION = '6f046e375764';
+export const I18N_VERSION = 'e8d1930fd3bf';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -89,6 +89,15 @@ const EN_DICT = {
   "toolbar.sound": "Sound",
   "toolbar.mute": "Mute remote sound",
   "toolbar.unmute": "Unmute remote sound",
+  "toolbar.mic": "Microphone",
+  "mic.start": "Use this device’s microphone on the host",
+  "mic.stop": "Stop the microphone",
+  "mic.on": "Microphone on",
+  "mic.denied": "Microphone access was refused. Allow it in the browser’s settings for this site.",
+  "mic.needsHttps": "The microphone only works over https. Open the internet-mode link instead.",
+  "mic.needsDriver": "Install the free BlackHole 2ch audio driver on the host first.",
+  "mic.unsupported": "This browser cannot share its microphone.",
+  "mic.failed": "Could not start the microphone: {error}",
   "toolbar.mouse": "Mouse",
   "toolbar.mouseAria": "Toggle mouse buttons",
   "toolbar.keys": "Keys",

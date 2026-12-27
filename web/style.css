@@ -666,6 +666,10 @@ body.view-mode {
   background: rgba(59, 130, 246, 0.28);
   color: #93c5fd;
 }
+#toolbar #micButton[aria-pressed='true'] {
+  background: rgba(239, 68, 68, 0.3);
+  color: #fecaca;
+}
 #toolbar #sound[aria-pressed='false'] {
   background: rgba(239, 68, 68, 0.18);
   color: #fca5a5;

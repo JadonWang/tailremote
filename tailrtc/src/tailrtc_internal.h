@@ -173,6 +173,8 @@ typedef struct tailrtc_sdp_answer_params_s {
     uint16_t local_port;
     const char *const *host_ips;
     size_t host_ip_count;
+    const char *srflx_ip; /* "" or NULL = none */
+    uint16_t srflx_port;
 } tailrtc_sdp_answer_params_t;
 
 int tailrtc_sdp_parse_offer(const char *sdp, tailrtc_sdp_offer_t *out);
@@ -526,6 +528,8 @@ struct tailrtc_s {
     tailrtc_stun_tx_t stun_txs[TAILRTC_STUN_TX_RING];
     size_t stun_tx_count;
     size_t stun_tx_next;
+    char srflx_ip[16];
+    uint16_t srflx_port;
 
     tailrtc_sdp_offer_t offer;
     int has_offer;

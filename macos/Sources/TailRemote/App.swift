@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import CTailRTC
 import Network
 
 @main
@@ -125,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             localKeyURL: localKeyURL
         )
+        host.onInternetConfigChanged = { [server] config in try await server?.configureInternet(config) }
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
             Task {
@@ -178,6 +180,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 try await self.server.waitUntilListening()
+                if self.host.internetConfig.enabled {
+                    do { try await self.server.configureInternet(self.host.internetConfig) }
+                    catch { NSLog("TailRemote Internet mode: %@", error.localizedDescription) }
+                }
                 if self.host.directConfig.enabled {
                     self.host.updateDirect(enabled: true) { [weak self] result in
                         if case .failure(let error) = result {
@@ -254,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
         #endif
+        tr_mic_shutdown()
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -285,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
             guard !Task.isCancelled else { return isTailnetOnline }
             await server.setRemoteURL(access.url)
+            await server.setInternetOrigin(InternetMode.origin(for: access))
             host.access = access
             host.networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription
         } catch is CancellationError {
@@ -369,6 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if host.networkError != nil {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
+        addInternetItems(to: menu)
         let updateTitle: String?
         switch updater.state {
         case .available(let release):
@@ -387,6 +396,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.trayQuit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    // MARK: - Internet mode menu
+
+    private static let internetStrings: [String: [String]] = [
+        "en": ["Internet mode", "Starting internet mode…", "Copy internet link", "Internet mode did not start",
+               "Anyone with the link can control this Mac. Turn on internet mode?", "Turn On", "Cancel"],
+        "zh-Hant": ["外網模式", "正在開啟外網模式…", "複製外網連結", "外網模式無法啟動",
+                    "拿到連結的人都能控制這臺 Mac。要開啟外網模式嗎？", "開啟", "取消"],
+        "zh-Hans": ["外网模式", "正在开启外网模式…", "复制外网链接", "外网模式无法启动",
+                    "拿到链接的人都能控制这台 Mac。要开启外网模式吗？", "开启", "取消"]
+    ]
+
+    private static func internetText(_ index: Int) -> String {
+        (internetStrings[AppLanguage.shared.resolvedCode] ?? internetStrings["en"]!)[index]
+    }
+
+    private func addInternetItems(to menu: NSMenu) {
+        let busy = host.internetTask != nil
+        let item = menu.addItem(withTitle: Self.internetText(busy ? 1 : 0),
+                                action: busy ? nil : #selector(toggleInternetMode), keyEquivalent: "")
+        item.target = self
+        item.state = host.internetConfig.enabled ? .on : .off
+        if !busy, host.internetLink != nil {
+            menu.addItem(withTitle: Self.internetText(2), action: #selector(copyInternetLink), keyEquivalent: "").target = self
+        }
+    }
+
+    @objc private func copyInternetLink() {
+        guard let link = host.internetLink else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link, forType: .string)
+    }
+
+    @objc private func toggleInternetMode() {
+        if host.internetConfig.enabled {
+            setInternetMode(false)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = Self.internetText(0)
+        alert.informativeText = Self.internetText(4)
+        alert.addButton(withTitle: Self.internetText(5))
+        alert.addButton(withTitle: Self.internetText(6))
+        NonModalAlert.present(alert, tag: "internet-mode") { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.setInternetMode(true) }
+        }
+    }
+
+    private func setInternetMode(_ on: Bool) {
+        Task {
+            do {
+                try await host.updateInternet(enabled: on)
+                if on { copyInternetLink() }
+            } catch {
+                if let consent = (error as? InternetMode.FunnelError)?.consentURL, let url = URL(string: consent) {
+                    NSWorkspace.shared.open(url)
+                }
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = Self.internetText(3)
+                alert.informativeText = error.localizedDescription
+                NonModalAlert.present(alert, tag: "internet-mode-failed")
+            }
+        }
     }
 
     @objc private func checkForUpdates() {

@@ -6,7 +6,7 @@ struct DirectNetworkConfig: Equatable, Sendable {
     static let defaultPort: UInt16 = 7444
 
     static func isValidPort(_ port: Int) -> Bool {
-        (1024...65535).contains(port) && port != Int(TSAccess.localPort) && port != TSAccess.remotePort
+        (1024...65535).contains(port) && port != Int(TSAccess.localPort) && port != Int(InternetMode.localPort) && port != TSAccess.remotePort
     }
 
     static func isValidPort(_ port: UInt16) -> Bool {

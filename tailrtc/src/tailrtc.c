@@ -482,6 +482,8 @@ static int generate_session_answer(const tailrtc_t *rtc,
     ap.local_port = rtc->local_port;
     ap.host_ips = host_ips;
     ap.host_ip_count = host_ip_count;
+    ap.srflx_ip = rtc->srflx_ip;
+    ap.srflx_port = rtc->srflx_port;
     return tailrtc_sdp_generate_answer(&ap, answer_buf, answer_cap);
 }
 

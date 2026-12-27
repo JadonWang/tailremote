@@ -145,6 +145,8 @@ final class TailRTCSession: @unchecked Sendable {
     var vtHeight: Int32 = 0
     var vtColor: MediaColor = .standard
     @MainActor private(set) var hdrNegotiated = false
+    @MainActor private var gathering = false
+    @MainActor private var afterGathering: (() -> Void)?
     var targetFps: Int = 30
     var lastEncodeTimestampNs: Int64 = 0
     var lastVTPtsNs: Int64 = 0
@@ -222,6 +224,15 @@ final class TailRTCSession: @unchecked Sendable {
                     input.handle(UnsafeRawBufferPointer(start: dataPtr, count: len))
                 }
                 session.stateLock.withLock { $0.lastInputActivityNs = DispatchTime.now().uptimeNanoseconds }
+                return
+            }
+            if let dataPtr, len > 0, dataPtr.pointee == 0x20 {
+                // The viewer's microphone: [0x20, 0, 16 kHz mono s16le...]; without samples, the end.
+                if len >= 4 {
+                    tr_mic_write(userData, dataPtr + 2, (len - 2) / 2)
+                } else {
+                    tr_mic_stop(userData)
+                }
                 return
             }
             guard session.reserveInboundDCBudget(bytes: len) else {
@@ -472,6 +483,18 @@ final class TailRTCSession: @unchecked Sendable {
         return (rc, rc == 0 ? String(cString: answerBuf) : "")
     }
 
+    /// Runs off the main thread; if the session closes meanwhile, freeing it waits until the end.
+    @MainActor
+    private func gatherPublicAddress(_ rtc: OpaquePointer) async {
+        let handle = InternetMode.RTCHandle(rtc: rtc)
+        gathering = true
+        await Task.detached(priority: .userInitiated) { _ = InternetMode.gather(handle) }.value
+        gathering = false
+        let cleanup = afterGathering
+        afterGathering = nil
+        cleanup?()
+    }
+
     @MainActor
     func negotiateOffer(
         _ options: MediaTransportOfferOptions,
@@ -505,6 +528,11 @@ final class TailRTCSession: @unchecked Sendable {
             tailrtc_set_bitrate_limits(rtc, UInt32(fixedBps), UInt32(fixedBps))
         } else {
             tailrtc_set_bitrate_limits(rtc, 300_000, UInt32(capBps))
+        }
+
+        if options.internet {
+            await gatherPublicAddress(rtc)
+            guard !closed else { throw MediaError("Session closed.") }
         }
 
         let (rc, answerSDP) = Self.callOfferAPI(offerSDP: options.sdp, hostIPs: options.hostIPs) { offerPtr, ips, count, buf, cap in
@@ -776,13 +804,13 @@ final class TailRTCSession: @unchecked Sendable {
             $0.onFrameDropped = nil
             $0.onKeyframeRequest = nil
         }
-        if let activeRTC {
-            tailrtc_destroy(activeRTC)
+        let boxPtr = callbackBoxPtr
+        callbackBoxPtr = nil
+        callbackBox = nil
+        let free = {
+            if let activeRTC { tailrtc_destroy(activeRTC) }
+            boxPtr?.release()
         }
-        if let ptr = callbackBoxPtr {
-            callbackBoxPtr = nil
-            callbackBox = nil
-            ptr.release()
-        }
+        if gathering { afterGathering = free } else { free() }
     }
 }

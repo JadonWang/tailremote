@@ -1,3 +1,4 @@
+import { basePath, displayPath } from './base-path.js';
 import { api, readStorage, writeStorage } from './api.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
@@ -6,6 +7,7 @@ import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
+import { installMic } from './mic.js';
 import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
@@ -334,8 +336,8 @@ function startViewer() {
         return;
       }
       const routeID =
-        location.pathname.split('/')[1] === 'display'
-          ? decodeURIComponent(location.pathname.split('/')[2] || '')
+        location.pathname.startsWith(`${basePath}/display/`)
+          ? decodeURIComponent(location.pathname.slice(basePath.length).split('/')[2] || '')
           : null;
       const id = routeID ?? readStorage('localStorage', 'tailremote.lastDisplay');
       let next = host.displays.find((d) => d.id === id);
@@ -348,7 +350,7 @@ function startViewer() {
         return;
       }
       if (fellBackFromRoute) {
-        history.replaceState(null, '', '/display/' + encodeURIComponent(next.id));
+        history.replaceState(null, '', displayPath(next.id));
       }
       await selectDisplay(next, false, generation);
     } catch (error) {
@@ -402,7 +404,7 @@ function startViewer() {
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
     save();
     writeStorage('localStorage', 'tailremote.lastDisplay', display.id);
-    const path = '/display/' + encodeURIComponent(display.id) + location.search;
+    const path = displayPath(display.id) + location.search;
     if (push) history.pushState(null, '', path);
     else if (location.pathname !== path) history.replaceState(null, '', path);
     document.title =
@@ -416,6 +418,7 @@ function startViewer() {
     refreshBadges();
     refreshTouchMode();
     refreshSound();
+    mic.refresh();
     overlay.resetWeakNetworkDetector();
     overlay.refreshHud();
     if (
@@ -475,7 +478,7 @@ function startViewer() {
         } else {
           const fallback = status.displays.find((d) => d.primary) || status.displays[0];
           if (fallback) {
-            history.replaceState(null, '', '/display/' + encodeURIComponent(fallback.id));
+            history.replaceState(null, '', displayPath(fallback.id));
             await selectDisplay(fallback, false, beginSelection(), false);
           } else {
             panels?.closePanel();
@@ -658,6 +661,13 @@ function startViewer() {
     onClosePanel: () => panels.closePanel(),
     restoreStageFocus,
     getMoreLabel: () => t('toolbar.displayTitle'),
+  });
+  const mic = installMic({
+    getHost,
+    getCurrent,
+    showToast: (msg, ms) => transfer.showToast(msg, ms),
+    video,
+    restoreStageFocus,
   });
   const { refreshTouchMode } = installMobileUI({
     touchViewer,

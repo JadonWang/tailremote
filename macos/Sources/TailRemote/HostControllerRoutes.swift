@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import CTailRTC
 
 extension HostController {
     private static let supportedFrameRates = [30, 60, 90, 120]
@@ -69,6 +70,7 @@ extension HostController {
             "screenRecording": system.screenRecording,
             "accessibility": AXIsProcessTrusted(),
             "stylus": true,
+            "microphone": tr_mic_available() ? "ready" : "needs-driver",
             "launchAtLogin": system.launchAtLogin,
             "connections": media.sessionCount, "sessions": sessions,
             "displays": displays.list(),
@@ -80,6 +82,7 @@ extension HostController {
         if let deviceId = Self.localDeviceID {
             status["deviceId"] = deviceId
         }
+        if req.internet { status["wan"] = true }
         if !req.direct {
             let wakeable = wakeablePeersPayload(localLANs: localLANs)
             if !wakeable.isEmpty { status["wakeablePeers"] = wakeable }
@@ -206,7 +209,11 @@ extension HostController {
 
     @inline(never)
     func handleOffer(_ req: HostRequest) async throws -> Any {
-        if req.direct {
+        if req.internet {
+            guard internetConfig.enabled, req.directToken == internetConfig.token else {
+                throw PlatformError("Internet access has expired.", status: 401)
+            }
+        } else if req.direct {
             guard directConfig.enabled, req.directToken == directConfig.token else {
                 throw PlatformError("Direct access has expired.", status: 401)
             }
@@ -218,7 +225,10 @@ extension HostController {
             let parsed = try parseOffer(req)
             let hostIPs: [String]
             let viewer: TSAccess.Node?
-            if req.direct {
+            if req.internet {
+                hostIPs = DirectNetwork.interfaces().prefix(6).map(\.address) + InternetMode.publicIPv6Addresses()
+                viewer = nil
+            } else if req.direct {
                 guard let hostIP = DirectNetwork.resolveHostIP(hostHeader: req.hostHeader, clientIP: req.clientIP) else {
                     throw PlatformError("No active IPv4 interface available for Direct Network.", status: 500)
                 }
@@ -241,7 +251,7 @@ extension HostController {
                 maxBitrateMbps: parsed.maxBitrateMbps, showCursor: parsed.showCursor,
                 codec: parsed.codec, preferredCodec: parsed.preferredCodec, hdr: parsed.hdr, hevcLevel: parsed.hevcLevel,
                 maxCaptureSize: parsed.maxCaptureSize, audio: parsed.audio,
-                hostIPs: hostIPs, viewer: viewer, direct: req.direct,
+                hostIPs: hostIPs, viewer: viewer, direct: req.direct, internet: req.internet,
                 ownerClientIP: Self.normalizeClientIP(req.clientIP),
                 switchDirection: parsed.switchDirection, clientID: parsed.clientID, trace: parsed.trace
             )

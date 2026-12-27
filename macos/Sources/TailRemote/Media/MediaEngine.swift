@@ -13,6 +13,7 @@ struct MediaTransportOfferOptions {
     var audio: Bool = false
     var hostIPs: [String]
     var direct: Bool = false
+    var internet: Bool = false
     var fixedBenchmarkBitrateBps: Int? = nil
 }
 
@@ -189,7 +190,12 @@ final class MediaEngine {
 
     func endDirectViewers() {
         var ids: [String] = []
-        for (id, session) in sessions where session.direct { ids.append(id) }
+        for (id, session) in sessions where session.direct && session.ownerClientIP != InternetMode.clientIP { ids.append(id) }
+        for id in ids { close(sessionID: id) }
+    }
+
+    func endInternetViewers() {
+        let ids = sessions.filter { $0.value.ownerClientIP == InternetMode.clientIP }.map(\.key)
         for id in ids { close(sessionID: id) }
     }
 
@@ -218,7 +224,7 @@ final class MediaEngine {
     }
 
     func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
-                preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+                preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, internet: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
         let id = UUID().uuidString
         let transport = try backend.makeSession()
         let capture = MediaCapture(transport: transport)
@@ -272,6 +278,7 @@ final class MediaEngine {
                 audio: audio,
                 hostIPs: hostIPs,
                 direct: direct,
+                internet: internet,
                 fixedBenchmarkBitrateBps: fixedRateBps
             )
             let result = try await transport.negotiateOffer(options) { limits in

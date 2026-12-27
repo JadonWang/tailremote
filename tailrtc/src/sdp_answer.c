@@ -205,6 +205,17 @@ static int append_msection_transport(char *buf,
                       mid);
 }
 
+static int append_srflx(const tailrtc_sdp_answer_params_t *params,
+                        char *out_buf, size_t out_cap, size_t *pos)
+{
+    if (!params->srflx_ip || params->srflx_ip[0] == '\0') {
+        return 0;
+    }
+    return append_fmt(out_buf, out_cap, pos,
+                      "a=candidate:100 1 udp 1686052607 %s %u typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n",
+                      params->srflx_ip, (unsigned)params->srflx_port);
+}
+
 static int append_candidates_once(char *buf,
                                   size_t cap,
                                   size_t *pos,
@@ -227,6 +238,9 @@ static int append_candidates_once(char *buf,
                            (unsigned)answer_port) != 0) {
                 return -1;
             }
+        }
+        if (append_srflx(params, buf, cap, pos) != 0) {
+            return -1;
         }
     }
     return append_fmt(buf, cap, pos, "a=end-of-candidates\r\n");

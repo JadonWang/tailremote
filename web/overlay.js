@@ -5,7 +5,7 @@ import { formatNetworkPath, initConnectionAuth } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
 
-const redactToken = (s) => String(s ?? '').replace(/\btoken=[^\s&'"`,;)\]]+/gi, 'token=<redacted>');
+const redactToken = (s) => String(s ?? '').replace(/\/t\/[^/\s]+/g, '/t/<redacted>').replace(/\btoken=[^\s&'"`,;)\]]+/gi, 'token=<redacted>');
 
 const TOUCH_CURSORS = {
   default: {

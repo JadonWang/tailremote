@@ -69,7 +69,9 @@ let package = Package(
                     "\(mbedtlsPrefix)/lib/libmbedcrypto.a"
                 ]),
                 .linkedFramework("Security"),
-                .linkedFramework("CoreFoundation")
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("CoreAudio"),
+                .linkedFramework("AudioToolbox")
             ]
         ),
         .target(name: "VirtualDisplay", linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("Foundation")]),

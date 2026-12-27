@@ -455,7 +455,7 @@ struct TSAccess: Sendable {
         }
     }
 
-    private static func executable() throws -> String {
+    static func executable() throws -> String {
         try cachedExecutable()
     }
 

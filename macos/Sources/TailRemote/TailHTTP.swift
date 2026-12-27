@@ -94,6 +94,13 @@ struct HTTPRequest: Sendable {
     let contentLength: Int?
     fileprivate let connection: TailHTTPConnection
 
+    func replacingPath(_ newPath: String) -> HTTPRequest {
+        HTTPRequest(
+            method: method, path: newPath, query: query, headers: headers, clientIP: clientIP,
+            clientPort: clientPort, contentLength: contentLength, connection: connection
+        )
+    }
+
     func nextBodyChunk() async throws -> Data? {
         try await connection.nextBodyChunk()
     }
