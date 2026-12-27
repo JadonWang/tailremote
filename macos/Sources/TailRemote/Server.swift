@@ -502,6 +502,10 @@ actor HostHTTPServer {
         }
         // The bundle ships flat, read-only web assets.
         let file = String(path.dropFirst())
+        if file.hasPrefix("i18n/"), file.hasSuffix(".json"),
+           file.dropFirst(5).dropLast(5).allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "-") }) {
+            return (file, "application/json")
+        }
         guard !file.contains("/") else { return nil }
         switch (file as NSString).pathExtension {
         case "js": return (file, "text/javascript")

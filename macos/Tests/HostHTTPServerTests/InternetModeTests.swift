@@ -21,6 +21,8 @@ final class InternetModeTests: XCTestCase {
         <!doctype html><html><head><link rel="manifest" href="/viewer.webmanifest">\
         <link rel="apple-touch-icon" href="/icon-180.png"><script></script></head></html>
         """.utf8).write(to: web.appendingPathComponent("index.html"))
+        try FileManager.default.createDirectory(at: web.appendingPathComponent("i18n"), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: web.appendingPathComponent("i18n/zh-Hant.json"))
         try Data("app".utf8).write(to: web.appendingPathComponent("app.js"))
         try Data("png".utf8).write(to: web.appendingPathComponent("icon-180.png"))
         server = HostHTTPServer(
@@ -109,6 +111,8 @@ final class InternetModeTests: XCTestCase {
 
     func testCookieGivesAccessButNotAsLocal() throws {
         XCTAssertEqual(try request("/app.js", headers: cookie).status, 200)
+        XCTAssertEqual(try request("/i18n/zh-Hant.json?v=1", headers: cookie).status, 200)
+        XCTAssertEqual(try request("/i18n/../index.json", headers: cookie).status, 404)
         let status = try request("/api/status", headers: cookie).json
         XCTAssertEqual(status["internet"] as? Bool, true)
         XCTAssertEqual(status["direct"] as? Bool, true)

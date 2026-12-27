@@ -83,7 +83,8 @@ rsync -a --delete ../web/ "$app/Contents/Resources/Web/"
 if [[ "$configuration" == "release" ]]; then
     # Served dynamically (180x180 PNG cached from TailRemote.icns) by Server.swift.
     rm -f "$app/Contents/Resources/Web/icon-180.png"
-    python3 ../scripts/minify-web.py "$app/Contents/Resources/Web"
+    # The page is not minified: that would also drop i18n/, which the official release
+    # downloads from its own server and which does not know this port's texts.
     strip -N "$app/Contents/MacOS/TailRemote"
 fi
 
