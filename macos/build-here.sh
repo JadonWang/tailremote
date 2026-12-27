@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fetches this branch and builds TailRemote.app on this Mac, without installing it:
+# Fetches this branch and builds TailRemote.app on this Mac (add "-s install" after bash to install it too):
 #   curl -fsSL https://raw.githubusercontent.com/JadonWang/tailremote/macos-wan-mic/macos/build-here.sh | bash
 set -u
 dir="$HOME/tailremote-build"
@@ -42,5 +42,25 @@ fi
 echo "3/3 編譯 TailRemote（要幾分鐘）…"
 ./macos/build.sh --release >> "$log" 2>&1 </dev/null || fail TailRemote
 
+app="$dir/macos/.build/TailRemote.app"
+codesign --verify --deep --strict "$app" || fail 簽名檢查
+if [ "${1:-}" != install ]; then
+    echo
+    echo "編譯成功：~/tailremote-build/macos/.build/TailRemote.app（還沒有安裝）"
+    exit 0
+fi
+
+echo "安裝並重新打開…"
+osascript -e 'tell application id "com.reddawn.tailremote" to quit' >/dev/null 2>&1
+for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x TailRemote >/dev/null || break; sleep 0.5; done
+backup="$HOME/TailRemote-previous.app"
+rm -rf "$backup"
+[ ! -e /Applications/TailRemote.app ] || mv /Applications/TailRemote.app "$backup" || fail 備份
+if ! ditto "$app" /Applications/TailRemote.app; then
+    rm -rf /Applications/TailRemote.app
+    [ ! -e "$backup" ] || mv "$backup" /Applications/TailRemote.app
+    fail 安裝
+fi
+open /Applications/TailRemote.app
 echo
-echo "編譯成功：~/tailremote-build/macos/.build/TailRemote.app（還沒有安裝）"
+echo "完成，新版已經打開。上一版在 ~/TailRemote-previous.app"
