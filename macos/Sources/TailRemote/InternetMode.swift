@@ -61,8 +61,14 @@ enum InternetMode {
     /// Stands in for the viewer's address, which can change during a session.
     static let clientIP = "internet"
 
+    /// "https://host[:port]" of another HTTPS proxy in front of 127.0.0.1:17582, instead of Funnel.
+    static let customOrigin: String? = {
+        guard let url = ProcessInfo.processInfo.environment["TAILREMOTE_WAN_URL"], url.hasPrefix("https://") else { return nil }
+        return url.hasSuffix("/") ? String(url.dropLast()) : url
+    }()
+
     static func origin(for access: TSAccess?) -> String? {
-        access?.url.host.map { "https://\($0):\(remotePort)" }
+        customOrigin ?? access?.url.host.map { "https://\($0):\(remotePort)" }
     }
 
     // MARK: Public addresses
@@ -244,6 +250,7 @@ enum InternetMode {
     }
 
     static func setFunnel(_ on: Bool) async throws {
+        guard customOrigin == nil else { return }
         try await Task.detached(priority: .userInitiated) {
             let cli = try TSAccess.executable()
             let arguments = on

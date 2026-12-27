@@ -180,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 try await self.server.waitUntilListening()
+                await self.server.setInternetOrigin(InternetMode.origin(for: self.host.access))
                 if self.host.internetConfig.enabled {
                     do { try await self.server.configureInternet(self.host.internetConfig) }
                     catch { NSLog("TailRemote Internet mode: %@", error.localizedDescription) }
