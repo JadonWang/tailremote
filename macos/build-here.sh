@@ -31,6 +31,12 @@ fi
 cd "$dir" || exit 1
 
 echo "2/3 編譯加密元件…"
+if ! command -v cmake >/dev/null 2>&1; then
+    # Kept beside the build instead of being installed on the system.
+    tools="$HOME/tailremote-build-tools"
+    [ -x "$tools/bin/cmake" ] || { python3 -m venv "$tools" && "$tools/bin/pip" install -q cmake; } >> "$log" 2>&1 </dev/null || fail cmake
+    PATH="$tools/bin:$PATH"
+fi
 ./tailrtc/scripts/build_mbedtls_min.sh >> "$log" 2>&1 </dev/null || fail 加密元件
 
 echo "3/3 編譯 TailRemote（要幾分鐘）…"
