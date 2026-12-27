@@ -478,6 +478,7 @@ extension HostController {
             let revoked = !next.enabled || next.token != internetConfig.token
             internetConfig = next
             if revoked { media.endInternetViewers() }
+            onInternetModeUpdated?()
             if next.enabled { try await InternetMode.setFunnel(true) }
         }
         internetTask = task

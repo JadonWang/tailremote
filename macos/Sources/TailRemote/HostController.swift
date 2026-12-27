@@ -33,6 +33,7 @@ final class HostController {
     private var directListening = false
     var internetConfig: InternetConfig = SettingsStore.loadInternet()
     var internetTask: Task<Void, Error>?
+    var onInternetModeUpdated: (() -> Void)?
     var onInternetConfigChanged: ((InternetConfig) async throws -> Void)?
     var directError: String?
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?

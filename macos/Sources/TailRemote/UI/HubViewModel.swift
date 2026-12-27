@@ -298,7 +298,8 @@ final class HubViewModel {
     func refreshLocal(status: PlatformStatusCache.Snapshot? = nil) {
         performBatch {
             deviceName = Host.current().localizedName ?? "Mac"
-            remoteURL = host.access?.url.absoluteString
+            // In internet mode the public link works everywhere; the tailnet address only with Tailscale.
+            remoteURL = host.internetLink ?? host.access?.url.absoluteString
             networkError = host.networkError
             displayError = host.displayError
             if let status {
@@ -536,7 +537,7 @@ final class HubViewModel {
         switch target {
         case .tailscale:
             guard let err = networkError else { return }
-            let status = "tailscaleURL=\(remoteURL ?? "none"), directEnabled=\(directEnabled), directPort=\(directPort)"
+            let status = "tailscaleURL=\(host.access?.url.absoluteString ?? "none"), directEnabled=\(directEnabled), directPort=\(directPort)"
             AITroubleshoot.copyPrompt(context: "Tailscale host setup", error: err, status: status)
         case .direct:
             guard let err = directError else { return }
@@ -544,7 +545,7 @@ final class HubViewModel {
             AITroubleshoot.copyPrompt(context: "Direct Network (port \(directPort))", error: err, status: status)
         case .discovery:
             guard let err = discoveryError else { return }
-            let status = "tailscaleURL=\(remoteURL ?? "none"), directEnabled=\(directEnabled)"
+            let status = "tailscaleURL=\(host.access?.url.absoluteString ?? "none"), directEnabled=\(directEnabled)"
             AITroubleshoot.copyPrompt(context: "Tailscale peer discovery", error: err, status: status)
         }
         aiCopiedTarget = target

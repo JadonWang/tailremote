@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             localKeyURL: localKeyURL
         )
         host.onInternetConfigChanged = { [server] config in try await server?.configureInternet(config) }
+        host.onInternetModeUpdated = { [weak self] in self?.mainWindow?.model.refreshLocal() }
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
             Task {
