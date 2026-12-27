@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { onLanguageChange, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -101,5 +101,6 @@ export function installMic({ getHost, getCurrent, showToast, video, restoreStage
     if (document.visibilityState === 'visible') active?.context.resume().catch(() => {});
   });
   window.addEventListener('pagehide', stop);
+  onLanguageChange(refresh);
   return { refresh };
 }
