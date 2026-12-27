@@ -10,12 +10,11 @@ permissions:
 
 jobs:
   build:
+    name: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: arm64, runner: macos-15 }
-          - { arch: x86_64, runner: macos-15-intel }
+        runner: [macos-15, macos-26, macos-14, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -27,16 +26,24 @@ jobs:
           set -o pipefail
           swift test --package-path macos --filter HostHTTPServerTests 2>&1 | tee test.log | grep -E "error|warning: (var|unused)|failed|Executed|NAT:|microphone driver" || { tail -60 test.log; exit 1; }
           ! grep -q "with [1-9][0-9]* failure" test.log
-      - name: App
+      - name: Apps
         run: |
-          ./macos/build.sh --release > build.log 2>&1 || { grep -E "error" build.log || tail -60 build.log; exit 1; }
-          tail -1 build.log
           mkdir -p dist
-          ditto -c -k --norsrc --noextattr --keepParent macos/.build/TailRemote.app dist/TailRemote-${{ matrix.arch }}.zip
-          file macos/.build/TailRemote.app/Contents/MacOS/TailRemote
+          native=$(uname -m)
+          for arch in arm64 x86_64; do
+            if [ $arch = $native ]; then prefix=$PWD/tailrtc/.deps/mbedtls-min; else
+              prefix=$PWD/tailrtc/.deps/mbedtls-$arch
+              rm -rf tailrtc/.deps/build-*
+              ARCH=$arch TAILRTC_MBEDTLS_PREFIX=$prefix ./tailrtc/scripts/build_mbedtls_min.sh > mbed.log 2>&1 || { tail -30 mbed.log; exit 1; }
+            fi
+            ARCH=$arch TAILRTC_MBEDTLS_PREFIX=$prefix ./macos/build.sh --release > build.log 2>&1 || { grep error build.log || tail -60 build.log; exit 1; }
+            file macos/.build/TailRemote.app/Contents/MacOS/TailRemote
+            ditto -c -k --norsrc --noextattr --keepParent macos/.build/TailRemote.app dist/TailRemote-$arch.zip
+          done
+          ditto -x -k dist/TailRemote-$native.zip run
       - name: Run the app
         run: |
-          BIN=macos/.build/TailRemote.app/Contents/MacOS/TailRemote
+          BIN=run/TailRemote.app/Contents/MacOS/TailRemote
           $BIN --headless > app.log 2>&1 & sleep 8
           $BIN wan on || true
           curl -s -o /dev/null -w "without a token: %{http_code}\n" http://127.0.0.1:17582/api/status
@@ -65,5 +72,5 @@ jobs:
           P
       - uses: actions/upload-artifact@v4
         with:
-          name: TailRemote-${{ matrix.arch }}
+          name: TailRemote-${{ matrix.runner }}
           path: dist/
